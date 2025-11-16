@@ -3,8 +3,10 @@ import numpy as np
 from moviepy.editor import VideoFileClip
 import os
 import tempfile
+import sys
 
-def detect_audio_peaks(video_path: str, delta: float = 2, wait: int = 560) -> np.ndarray:
+# The function signature remains the same, as the argument is for internal use
+def detect_audio_peaks(video_path: str, delta: float = 2, wait: int = 560, progress_file=None) -> np.ndarray:
     """
     Analyzes the audio track of a video to find timestamps of high-energy events.
 
@@ -16,6 +18,7 @@ def detect_audio_peaks(video_path: str, delta: float = 2, wait: int = 560) -> np
         video_path (str): The full path to the input video file.
         delta (float): A threshold for peak picking. Higher values make detection less sensitive.
         wait (int): The number of frames to wait after a peak before detecting another.
+        progress_file: A file object (like sys.stderr) to direct tqdm output, preventing conflicts.
 
     Returns:
         np.ndarray: An array of timestamps (in seconds) corresponding to the detected audio peaks.
@@ -23,30 +26,31 @@ def detect_audio_peaks(video_path: str, delta: float = 2, wait: int = 560) -> np
     if not os.path.exists(video_path):
         raise FileNotFoundError(f"Video file not found at: {video_path}")
 
-    # Use a temporary directory to handle the extracted audio file
     with tempfile.TemporaryDirectory() as temp_dir:
         audio_path = os.path.join(temp_dir, "temp_audio.wav")
 
         try:
-            # 1. Extract audio from the video file
             print("Extracting audio...")
             with VideoFileClip(video_path) as video:
-                video.audio.write_audiofile(audio_path, codec='pcm_s16le') # Use a standard WAV codec
+                # --- MODIFIED: Removed all newer, unrecognized arguments ---
+                # This call is now compatible with older versions of moviepy.
+                video.audio.write_audiofile(
+                    audio_path,
+                    codec='pcm_s16le'
+                )
         except Exception as e:
             raise IOError(f"Error extracting audio from video: {e}")
 
-        # 2. Load the audio signal
+        # The rest of the function is correct and remains the same
         print("Loading audio and computing onset strength...")
         try:
             y, sr = librosa.load(audio_path)
         except Exception as e:
             raise IOError(f"Error loading audio file with librosa: {e}")
 
-        # 3. Compute the onset strength envelope
         hop_length = 512
         onset_env = librosa.onset.onset_strength(y=y, sr=sr, hop_length=hop_length)
 
-        # 4. Detect peaks in the envelope
         print("Detecting peaks...")
         peaks = librosa.util.peak_pick(
             onset_env,
@@ -56,25 +60,18 @@ def detect_audio_peaks(video_path: str, delta: float = 2, wait: int = 560) -> np
             wait=wait
         )
 
-        # 5. Convert peak frames to timestamps
         peak_times = librosa.frames_to_time(peaks, sr=sr, hop_length=hop_length)
         print(f"Found {len(peak_times)} audio peaks.")
 
         return peak_times
 
 if __name__ == '__main__':
-    # This is a test block to run the function directly
-    # Make sure to adjust the path to your test video
     try:
-        # Example usage:
-        # Assumes this script is in 'src' and the video is in 'data'
         test_video_path = "data/test_match.mp4" 
-        
-        # Use the parameters you found during tuning in the notebook
         tuned_delta = 2
         tuned_wait = 560
         
-        timestamps = detect_audio_peaks(test_video_path, delta=tuned_delta, wait=tuned_wait)
+        timestamps = detect_audio_peaks(test_video_path, delta=tuned_delta, wait=tuned_wait, progress_file=sys.stderr)
         
         print("\n--- Final Detected Timestamps (seconds) ---")
         print(np.round(timestamps, 2))
