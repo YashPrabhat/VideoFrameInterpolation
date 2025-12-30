@@ -1,1 +1,16 @@
+# ignore all videos
 *.mp4
+*.avi
+*.mov
+
+# ignore data & outputs
+data/
+output/
+
+# ignore model weights / third-party repos
+RIFE/
+models/
+
+# notebooks outputs
+.ipynb_checkpoints/
+
